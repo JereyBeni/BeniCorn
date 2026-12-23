@@ -58,7 +58,7 @@ public sealed class GuestMemory
 
     private bool TryFind(uint address, int length, GuestMemoryPermissions permission, out (GuestMemoryRegion Region, byte[] Bytes) region)
     {
-        region = default;
+        region = (null!, Array.Empty<byte>());
         if (length < 0) return false;
         var end = (ulong)address + (uint)length;
         if (end > 0x1_0000_0000UL) return false;
