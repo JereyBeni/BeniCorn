@@ -3,7 +3,7 @@ namespace BeniCorn.Hle;
 public sealed record GuestApiCall(string Module, string Export, IReadOnlyList<uint> Arguments, uint CallerAddress, uint ReturnAddress);
 public delegate uint GuestApiHandler(GuestApiCall call);
 
-/// <summary>Case-insensitive registry for explicit Win32/WinRT HLE exports.</summary>
+/// <summary>Registry for explicit Win32/WinRT HLE exports.</summary>
 public sealed class GuestApiRegistry
 {
     private readonly Dictionary<(string Module, string Export), GuestApiHandler> _byName = new();
@@ -36,6 +36,7 @@ public sealed class GuestApiRegistry
     private static string NormalizeModule(string module)
     {
         var name = Path.GetFileName(module.Trim());
-        return name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name : name + ".dll";
+        name = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name : name + ".dll";
+        return name.ToUpperInvariant();
     }
 }
