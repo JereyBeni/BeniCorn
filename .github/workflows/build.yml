@@ -91,3 +91,31 @@ jobs:
           name: BeniCorn-ios-ipa
           path: BeniCorn-unsigned.ipa
           if-no-files-found: error
+
+  # Temporary experiment: which Unicorn release runs under .NET on Windows?
+  unicorn-windows:
+    name: Unicorn ${{ matrix.unicorn }} on Windows
+    strategy:
+      fail-fast: false
+      matrix:
+        unicorn: ['2.0.0', '2.0.1.post1', '2.1.4']
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install unicorn==${{ matrix.unicorn }}
+      - run: dotnet build tests/BeniCorn.Tests -c Release
+      - name: Run tests
+        shell: pwsh
+        run: |
+          $env:BENICORN_UNICORN = python -c "import unicorn,os; print(os.path.join(os.path.dirname(unicorn.__file__),'lib','unicorn.dll'))"
+          $env:BENICORN_REQUIRE_NATIVE = '1'
+          dotnet tests/BeniCorn.Tests/bin/Release/net8.0/BeniCorn.Tests.dll
+          $code = $LASTEXITCODE
+          Write-Host ('EXIT 0x{0:X8}' -f $code)
+          exit $code
