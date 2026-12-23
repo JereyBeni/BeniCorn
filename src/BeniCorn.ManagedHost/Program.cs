@@ -42,7 +42,7 @@ try
     }
 }
 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException
-    or ArgumentException or InvalidDataException or InvalidOperationException or NotSupportedException)
+    or ArgumentException or InvalidOperationException or NotSupportedException)
 {
     Console.Error.WriteLine($"BeniCorn: {ex.Message}");
     Environment.ExitCode = 1;
