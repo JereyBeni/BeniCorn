@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>BeniCorn.Hle</AssemblyName>
+    <RootNamespace>BeniCorn.Hle</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BeniCorn.Core/BeniCorn.Core.csproj" />
+    <ProjectReference Include="../BeniCorn.Cpu/BeniCorn.Cpu.csproj" />
+  </ItemGroup>
+</Project>
