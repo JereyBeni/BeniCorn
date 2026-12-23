@@ -75,6 +75,9 @@ static void InspectPackage(string path)
     Console.WriteLine($"DLL files:     {info.DllFiles.Count}");
     Console.WriteLine($"UnityPlayer:   {info.UnityPlayerLibraries.Count}");
     Console.WriteLine($"Bundle items:  {info.BundlePackages.Count}");
+    Console.WriteLine($"Capabilities:  {info.Capabilities.Count}");
+    Console.WriteLine($"Dependencies:  {info.Dependencies.Count}");
+    Console.WriteLine($"Applications:  {info.Applications.Count}");
     foreach (var item in info.BundlePackages) Console.WriteLine($"  package: {item}");
     Console.WriteLine();
     Console.WriteLine("The inspector does not extract or execute package contents.");
@@ -100,8 +103,6 @@ static void RunSelfTests()
     catch (InvalidOperationException) { overlapRejected = true; }
     if (!overlapRejected) throw new InvalidOperationException("GuestMemory overlap guard test failed.");
 
-    Console.WriteLine("PASS GuestMemory read/write");
-    Console.WriteLine("PASS GuestMemory overlap validation");
     var handles = new GuestHandleTable<object>();
     var handle = handles.Create(new object());
     if (!handles.TryGet(handle, out _) || !handles.Close(handle) || handles.TryGet(handle, out _))
