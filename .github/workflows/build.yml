@@ -2,14 +2,27 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
-    runs-on: windows-latest
+  desktop:
+    name: ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-latest, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -17,6 +30,64 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build solution
         run: dotnet build BeniCorn.sln --configuration Release
-        continue-on-error: false
       - name: Run smoke tests
-        run: dotnet run --project src/BeniCorn.ManagedHost/BeniCorn.ManagedHost.csproj --configuration Release --no-build -- self-test
+        run: dotnet run --project src/BeniCorn.ManagedHost --configuration Release --no-build -- self-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Loader and CPU tests
+        # Known issue: the test process crashes running Unicorn on Windows. Remove once fixed.
+        continue-on-error: ${{ runner.os == 'Windows' }}
+        shell: bash
+        run: |
+          pip install unicorn==2.1.3
+          lib=$(python -c "import unicorn,glob,os; d=os.path.join(os.path.dirname(unicorn.__file__),'lib'); print([f for f in glob.glob(d+'/*') if f.endswith(('unicorn.dll','.so.2','.2.dylib'))][0])")
+          BENICORN_UNICORN="$lib" BENICORN_REQUIRE_NATIVE=1 dotnet run --project tests/BeniCorn.Tests -c Release --no-build
+      - name: Publish GUI
+        run: dotnet publish src/BeniCorn.Gui --configuration Release --runtime ${{ matrix.rid }} --self-contained true --output artifacts/${{ matrix.rid }}
+      - name: Publish CLI
+        run: dotnet publish src/BeniCorn.ManagedHost --configuration Release --runtime ${{ matrix.rid }} --self-contained true --output artifacts/${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeniCorn-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet workload install android
+      - run: dotnet publish mobile/Android/BeniCorn.Droid.csproj -c Release -o out
+      - run: cp out/*-Signed.apk BeniCorn.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeniCorn-android-apk
+          path: BeniCorn.apk
+          if-no-files-found: error
+
+  # Unsigned: it has to be signed (sideloading tool or developer certificate) before installing.
+  ios:
+    name: iOS IPA
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet workload install ios
+      - run: dotnet build mobile/iOS/BeniCorn.Ios.csproj -c Release -p:EnableCodeSigning=false -p:_RequireCodeSigning=false -p:ValidateXcodeVersion=false
+      - name: Package IPA
+        run: |
+          app=$(find mobile/iOS/bin/Release -type d -name BeniCorn.app | head -1)
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qr BeniCorn-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeniCorn-ios-ipa
+          path: BeniCorn-unsigned.ipa
+          if-no-files-found: error

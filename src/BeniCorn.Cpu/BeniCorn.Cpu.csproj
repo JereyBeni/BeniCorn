@@ -3,4 +3,7 @@
     <AssemblyName>BeniCorn.Cpu</AssemblyName>
     <RootNamespace>BeniCorn.Cpu</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BeniCorn.Core/BeniCorn.Core.csproj" />
+  </ItemGroup>
 </Project>

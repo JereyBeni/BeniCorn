@@ -28,6 +28,12 @@ dotnet run --project src/BeniCorn.ManagedHost -- inspect-pe path\to\UnityPlayer.
 dotnet run --project src/BeniCorn.ManagedHost -- inspect-package path\to\game.appx
 ```
 
+## 0.3.0-preview (in progress)
+
+- Tested: ARMNT module loading with relocations, imports and section protections; Thumb-2 execution and HLE calls through Unicorn 2 **on Linux only; on Windows the test process currently crashes when executing** (`dotnet run --project tests/BeniCorn.Tests`, set `BENICORN_UNICORN` to the library path).
+- `BeniCorn.Gui`: lists packages and shows their manifest data. It does not run them.
+- Not implemented: TLS, DllMain startup, WinRT/COM, Direct3D, audio, Dynarmic. No game runs.
+
 ## Architecture
 
 - **BeniCorn.Core**: PE32 ARMNT metadata and checked guest memory.

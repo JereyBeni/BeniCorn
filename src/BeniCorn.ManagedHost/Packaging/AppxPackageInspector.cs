@@ -11,11 +11,39 @@ public sealed record AppxPackageInfo(string FilePath, string PackageKind, string
 
 public static class AppxPackageInspector
 {
+    private const long MaximumNestedPackageSize = 512L * 1024 * 1024;
+
     public static AppxPackageInfo Inspect(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
         var fullPath = Path.GetFullPath(path);
         using var archive = ZipFile.OpenRead(fullPath);
+        return Inspect(archive, fullPath);
+    }
+
+    /// <summary>Inspects the ARM application package inside a bundle, or returns null if there is none.</summary>
+    public static AppxPackageInfo? InspectArmPackage(string bundlePath)
+    {
+        using var bundle = ZipFile.OpenRead(Path.GetFullPath(bundlePath));
+        var manifest = bundle.GetEntry("AppxMetadata/AppxBundleManifest.xml")
+            ?? throw new InvalidDataException("Bundle manifest not found.");
+        var fileName = LoadXml(manifest).Descendants()
+            .Where(x => x.Name.LocalName == "Package"
+                && string.Equals((string?)x.Attribute("Architecture"), "arm", StringComparison.OrdinalIgnoreCase))
+            .Select(x => (string?)x.Attribute("FileName")).FirstOrDefault();
+        if (fileName is null) return null;
+        var entry = bundle.GetEntry(fileName) ?? throw new InvalidDataException($"Bundle is missing {fileName}.");
+        if (entry.Length > MaximumNestedPackageSize) throw new InvalidDataException($"{fileName} is too large to inspect.");
+
+        using var buffer = new MemoryStream();
+        using (var source = entry.Open()) source.CopyTo(buffer);
+        buffer.Position = 0;
+        using var nested = new ZipArchive(buffer, ZipArchiveMode.Read);
+        return Inspect(nested, fileName);
+    }
+
+    private static AppxPackageInfo Inspect(ZipArchive archive, string fullPath)
+    {
         var isBundle = fullPath.EndsWith(".appxbundle", StringComparison.OrdinalIgnoreCase)
             || fullPath.EndsWith(".msixbundle", StringComparison.OrdinalIgnoreCase);
         var manifestName = isBundle ? "AppxMetadata/AppxBundleManifest.xml" : "AppxManifest.xml";

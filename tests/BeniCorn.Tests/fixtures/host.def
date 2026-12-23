@@ -1,0 +1,4 @@
+LIBRARY HOST.dll
+EXPORTS
+ HostAdd
+ HostLog

@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/BeniCorn.Hle/BeniCorn.Hle.csproj" />
+    <None Include="fixtures/fixture.dll" CopyToOutputDirectory="PreserveNewest" Link="fixture.dll" />
+  </ItemGroup>
+</Project>

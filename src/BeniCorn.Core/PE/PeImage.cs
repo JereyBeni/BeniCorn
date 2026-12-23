@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 
 namespace BeniCorn.Core.PE;
 
@@ -8,112 +9,149 @@ public sealed record PeSection(
     uint VirtualAddress,
     uint SizeOfRawData,
     uint PointerToRawData,
-    uint Characteristics);
+    uint Characteristics)
+{
+    public const uint MemExecute = 0x2000_0000;
+    public const uint MemRead = 0x4000_0000;
+    public const uint MemWrite = 0x8000_0000;
+
+    /// <summary>Bytes the section occupies in memory.</summary>
+    public uint MemorySize => VirtualSize != 0 ? VirtualSize : SizeOfRawData;
+}
+
+public readonly record struct PeDataDirectory(uint Rva, uint Size)
+{
+    public bool IsPresent => Rva != 0 && Size != 0;
+}
+
+public enum PeDirectory { Export = 0, Import = 1, BaseRelocation = 5, Tls = 9, DelayImport = 13, Clr = 14 }
 
 public sealed record PeImage(
     ushort Machine,
-    ushort SectionCount,
+    ushort Characteristics,
     uint EntryPointRva,
     uint ImageBase,
+    uint SectionAlignment,
+    uint FileAlignment,
     uint SizeOfImage,
     uint SizeOfHeaders,
     ushort Subsystem,
+    IReadOnlyList<PeDataDirectory> Directories,
     IReadOnlyList<PeSection> Sections)
 {
     public const ushort ImageFileMachineArmNt = 0x01C4;
+    public const ushort FileRelocsStripped = 0x0001;
+    public const ushort FileDll = 0x2000;
+    public const uint MaximumImageSize = 256 * 1024 * 1024;
+    public const long MaximumFileSize = 256 * 1024 * 1024;
     private const uint PeSignature = 0x00004550;
     private const ushort Pe32Magic = 0x010B;
+
+    public ushort SectionCount => (ushort)Sections.Count;
+    public bool IsDll => (Characteristics & FileDll) != 0;
+
+    public PeDataDirectory Directory(PeDirectory index) =>
+        (int)index < Directories.Count ? Directories[(int)index] : default;
 
     public static PeImage ParseArmNt(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
         if (!stream.CanRead || !stream.CanSeek)
             throw new ArgumentException("The PE stream must be readable and seekable.", nameof(stream));
-
-        using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-        if (stream.Length < 0x40)
-            throw new BadImageFormatException("File is too small to contain a DOS header.");
-
+        if (stream.Length > MaximumFileSize)
+            throw new BadImageFormatException("PE file is larger than the supported limit.");
+        var data = new byte[stream.Length];
         stream.Position = 0;
-        if (reader.ReadUInt16() != 0x5A4D)
-            throw new BadImageFormatException("Missing MZ signature.");
-
-        stream.Position = 0x3C;
-        var peOffset = reader.ReadUInt32();
-        EnsureRange(stream, peOffset, 24, "PE/COFF header");
-
-        stream.Position = peOffset;
-        if (reader.ReadUInt32() != PeSignature)
-            throw new BadImageFormatException("Missing PE signature.");
-
-        var machine = reader.ReadUInt16();
-        var sectionCount = reader.ReadUInt16();
-        _ = reader.ReadUInt32(); // TimeDateStamp
-        _ = reader.ReadUInt32(); // PointerToSymbolTable
-        _ = reader.ReadUInt32(); // NumberOfSymbols
-        var optionalHeaderSize = reader.ReadUInt16();
-        _ = reader.ReadUInt16(); // Characteristics
-
-        if (machine != ImageFileMachineArmNt)
-            throw new BadImageFormatException($"Expected ARMNT (0x{ImageFileMachineArmNt:X4}), got 0x{machine:X4}.");
-        if (sectionCount == 0 || sectionCount > 96)
-            throw new BadImageFormatException($"Invalid section count: {sectionCount}.");
-        if (optionalHeaderSize < 96)
-            throw new BadImageFormatException("Optional header is too small for PE32.");
-
-        var optionalStart = stream.Position;
-        EnsureRange(stream, (ulong)optionalStart, optionalHeaderSize, "optional header");
-        if (reader.ReadUInt16() != Pe32Magic)
-            throw new BadImageFormatException("ARMNT image must use the PE32 optional-header format.");
-
-        stream.Position = optionalStart + 16;
-        var entryPoint = reader.ReadUInt32();
-        stream.Position = optionalStart + 28;
-        var imageBase = reader.ReadUInt32();
-        stream.Position = optionalStart + 56;
-        var sizeOfImage = reader.ReadUInt32();
-        var sizeOfHeaders = reader.ReadUInt32();
-        stream.Position = optionalStart + 68;
-        var subsystem = reader.ReadUInt16();
-
-        if (sizeOfImage == 0 || sizeOfHeaders == 0 || sizeOfHeaders > sizeOfImage)
-            throw new BadImageFormatException("Invalid SizeOfImage or SizeOfHeaders.");
-
-        var sectionTable = checked(optionalStart + optionalHeaderSize);
-        var tableSize = checked((ulong)sectionCount * 40);
-        EnsureRange(stream, (ulong)sectionTable, tableSize, "section table");
-
-        var sections = new List<PeSection>(sectionCount);
-        stream.Position = sectionTable;
-        for (var i = 0; i < sectionCount; i++)
-        {
-            var nameBytes = reader.ReadBytes(8);
-            var name = System.Text.Encoding.ASCII.GetString(nameBytes).TrimEnd('\0');
-            var virtualSize = reader.ReadUInt32();
-            var virtualAddress = reader.ReadUInt32();
-            var rawSize = reader.ReadUInt32();
-            var rawPointer = reader.ReadUInt32();
-            stream.Position += 12; // relocation/line-number pointers and counts
-            var characteristics = reader.ReadUInt32();
-
-            if (rawSize != 0)
-                EnsureRange(stream, rawPointer, rawSize, $"section {name} raw data");
-            if ((ulong)virtualAddress + Math.Max(virtualSize, rawSize) > sizeOfImage)
-                throw new BadImageFormatException($"Section {name} extends beyond SizeOfImage.");
-
-            sections.Add(new PeSection(name, virtualSize, virtualAddress, rawSize, rawPointer, characteristics));
-        }
-
-        if (entryPoint >= sizeOfImage)
-            throw new BadImageFormatException("EntryPoint RVA is outside the image.");
-
-        return new PeImage(machine, sectionCount, entryPoint, imageBase, sizeOfImage,
-            sizeOfHeaders, subsystem, sections);
+        stream.ReadExactly(data);
+        return ParseArmNt(data);
     }
 
-    private static void EnsureRange(Stream stream, ulong offset, ulong size, string description)
+    public static PeImage ParseArmNt(ReadOnlySpan<byte> data)
     {
-        if (offset > (ulong)stream.Length || size > (ulong)stream.Length - offset)
+        if (data.Length < 0x40) throw new BadImageFormatException("File is too small to contain a DOS header.");
+        if (U16(data, 0) != 0x5A4D) throw new BadImageFormatException("Missing MZ signature.");
+
+        var peOffset = U32(data, 0x3C);
+        EnsureRange(data, peOffset, 24, "PE/COFF header");
+        var pe = (int)peOffset;
+        if (U32(data, pe) != PeSignature) throw new BadImageFormatException("Missing PE signature.");
+
+        var machine = U16(data, pe + 4);
+        var sectionCount = U16(data, pe + 6);
+        var optionalSize = U16(data, pe + 20);
+        var characteristics = U16(data, pe + 22);
+        if (machine != ImageFileMachineArmNt)
+            throw new BadImageFormatException($"Expected ARMNT (0x{ImageFileMachineArmNt:X4}), got 0x{machine:X4}.");
+        if (sectionCount is 0 or > 96) throw new BadImageFormatException($"Invalid section count: {sectionCount}.");
+        if (optionalSize < 96) throw new BadImageFormatException("Optional header is too small for PE32.");
+
+        var opt = pe + 24;
+        EnsureRange(data, (ulong)opt, optionalSize, "optional header");
+        if (U16(data, opt) != Pe32Magic)
+            throw new BadImageFormatException("ARMNT image must use the PE32 optional-header format.");
+
+        var entryPoint = U32(data, opt + 16);
+        var imageBase = U32(data, opt + 28);
+        var sectionAlignment = U32(data, opt + 32);
+        var fileAlignment = U32(data, opt + 36);
+        var sizeOfImage = U32(data, opt + 56);
+        var sizeOfHeaders = U32(data, opt + 60);
+        var subsystem = U16(data, opt + 68);
+        var directoryCount = U32(data, opt + 92);
+
+        if (!uint.IsPow2(fileAlignment) || fileAlignment is < 512 or > 0x10000
+            || !uint.IsPow2(sectionAlignment) || sectionAlignment < fileAlignment)
+            throw new BadImageFormatException("Invalid section or file alignment.");
+        if (imageBase % 0x10000 != 0) throw new BadImageFormatException("ImageBase is not 64 KiB aligned.");
+        if (sizeOfImage == 0 || sizeOfImage > MaximumImageSize || sizeOfHeaders == 0
+            || sizeOfHeaders > sizeOfImage || sizeOfHeaders > data.Length)
+            throw new BadImageFormatException("Invalid SizeOfImage or SizeOfHeaders.");
+        if (directoryCount > 16 || 96 + directoryCount * 8 > optionalSize)
+            throw new BadImageFormatException("Invalid data directory count.");
+
+        var directories = new PeDataDirectory[directoryCount];
+        for (var i = 0; i < directories.Length; i++)
+        {
+            directories[i] = new PeDataDirectory(U32(data, opt + 96 + i * 8), U32(data, opt + 100 + i * 8));
+            // Index 4 (certificate table) holds a file offset rather than an RVA.
+            if (i != 4 && directories[i].IsPresent && (ulong)directories[i].Rva + directories[i].Size > sizeOfImage)
+                throw new BadImageFormatException($"Data directory {i} is outside the image.");
+        }
+
+        var sectionTable = opt + optionalSize;
+        EnsureRange(data, (ulong)sectionTable, (ulong)sectionCount * 40, "section table");
+        if (sectionTable + sectionCount * 40 > sizeOfHeaders)
+            throw new BadImageFormatException("Section table is not covered by SizeOfHeaders.");
+
+        var sections = new List<PeSection>(sectionCount);
+        ulong previousEnd = sizeOfHeaders;
+        for (var i = 0; i < sectionCount; i++)
+        {
+            var at = sectionTable + i * 40;
+            var name = Encoding.ASCII.GetString(data.Slice(at, 8)).TrimEnd('\0');
+            var section = new PeSection(name, U32(data, at + 8), U32(data, at + 12), U32(data, at + 16),
+                U32(data, at + 20), U32(data, at + 36));
+            if (section.SizeOfRawData != 0)
+                EnsureRange(data, section.PointerToRawData, section.SizeOfRawData, $"section {name} raw data");
+            if (section.VirtualAddress % sectionAlignment != 0 || section.VirtualAddress < previousEnd)
+                throw new BadImageFormatException($"Section {name} is misaligned or overlaps a previous range.");
+            previousEnd = (ulong)section.VirtualAddress + section.MemorySize;
+            if (previousEnd > sizeOfImage) throw new BadImageFormatException($"Section {name} extends beyond SizeOfImage.");
+            sections.Add(section);
+        }
+
+        if (entryPoint >= sizeOfImage) throw new BadImageFormatException("EntryPoint RVA is outside the image.");
+
+        return new PeImage(machine, characteristics, entryPoint, imageBase, sectionAlignment, fileAlignment,
+            sizeOfImage, sizeOfHeaders, subsystem, directories, sections);
+    }
+
+    private static ushort U16(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data[offset..]);
+    private static uint U32(ReadOnlySpan<byte> data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
+
+    private static void EnsureRange(ReadOnlySpan<byte> data, ulong offset, ulong size, string description)
+    {
+        if (offset > (ulong)data.Length || size > (ulong)data.Length - offset)
             throw new BadImageFormatException($"Truncated {description}.");
     }
 }
