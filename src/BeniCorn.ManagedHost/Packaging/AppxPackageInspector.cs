@@ -6,7 +6,7 @@ namespace BeniCorn.ManagedHost.Packaging;
 
 public sealed record AppxPackageInfo(string FilePath, string PackageKind, string? Name, string? Publisher,
     string? Version, string? Architecture, IReadOnlyList<string> BundlePackages,
-    IReadOnlyList<string> DllFiles, IReadOnlyList<string> UnityPlayerLibraries);
+    IReadOnlyList<string> DllFiles, IReadOnlyList<string> UnityPlayerLibraries,\n    IReadOnlyList<string> Capabilities, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Applications);
 
 public static class AppxPackageInspector
 {
@@ -27,11 +27,18 @@ public static class AppxPackageInspector
         var dllFiles = archive.Entries.Where(x => x.FullName.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
             .Select(x => x.FullName).ToArray();
         var unityPlayer = dllFiles.Where(x => x.EndsWith("UnityPlayer.dll", StringComparison.OrdinalIgnoreCase)).ToArray();
+        var capabilities = document.Descendants()
+            .Where(x => x.Name.LocalName is "Capability" or "DeviceCapability")
+            .Select(x => (string?)x.Attribute("Name")).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().Distinct().ToArray();
+        var dependencies = document.Descendants().Where(x => x.Name.LocalName == "PackageDependency")
+            .Select(x => (string?)x.Attribute("Name")).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().Distinct().ToArray();
+        var applications = document.Descendants().Where(x => x.Name.LocalName == "Application")
+            .Select(x => (string?)x.Attribute("Id")).Where(x => !string.IsNullOrWhiteSpace(x)).Cast<string>().ToArray();
 
         return new AppxPackageInfo(fullPath, isBundle ? "AppX bundle" : "AppX package",
             (string?)identity?.Attribute("Name"), (string?)identity?.Attribute("Publisher"),
             (string?)identity?.Attribute("Version"), (string?)identity?.Attribute("ProcessorArchitecture"),
-            bundlePackages, dllFiles, unityPlayer);
+            bundlePackages, dllFiles, unityPlayer, capabilities, dependencies, applications);
     }
 
     private static XDocument LoadXml(ZipArchiveEntry entry)
