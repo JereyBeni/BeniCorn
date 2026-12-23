@@ -8,6 +8,10 @@
 - [x] AppX manifest inspection without automatic extraction.
 - [x] Collectible managed assembly loading infrastructure.
 - [x] Structured runtime logging.
+- [x] Guest handle table with opaque 32-bit IDs.
+- [x] Guest module range registry.
+- [x] Bounded UTF-8 and UTF-16 guest string readers.
+- [x] AppX capability, dependency and application inventory.
 - [ ] Parse and apply ARM/Thumb base relocations.
 - [ ] Parse imports and build guest-to-HLE thunks.
 - [ ] Add section-specific memory protections and zero-fill tests.
