@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>BeniCorn.Core</AssemblyName>
+    <RootNamespace>BeniCorn.Core</RootNamespace>
+  </PropertyGroup>
+</Project>
