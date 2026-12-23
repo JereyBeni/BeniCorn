@@ -1,42 +1,54 @@
 # BeniCorn
 
-BeniCorn is an experimental, open-source, user-space compatibility runner for selected Windows Phone 8.1 and Windows 10 Mobile applications on x64 Windows 10/11.
+**BeniCorn v0.2.0** is an experimental open-source user-space compatibility runner for selected Windows Phone 8.1 and Windows 10 Mobile applications on x64 Windows 10/11.
 
-The initial target is Unity 4.x/5.x ARM builds distributed as `.appx` and `.appxbundle`. Compatibility is a long-term goal, not a claim that arbitrary mobile games already run.
+The initial target is Unity 4.x/5.x ARM builds distributed as .appx and .appxbundle. Compatibility is a long-term engineering goal, not a claim that arbitrary mobile games already run.
 
-## Architecture
+## v0.2 highlights
 
-- **BeniCorn.Core**: PE32 ARMNT metadata parsing and, later, guest image mapping and relocations.
-- **BeniCorn.Cpu**: `IArmCpuBackend`, Unicorn execution backend, and a future Dynarmic C-ABI adapter.
-- **BeniCorn.Hle**: guest-to-host API dispatch and future Win32/WinRT compatibility services.
-- **BeniCorn.ManagedHost**: package inspection, managed assembly loading, and application lifecycle.
+- Checked sparse 32-bit guest memory abstraction.
+- ARMNT PE32 header validation and an early preferred-base image-copy mapper.
+- Unicorn CPU backend scaffold and a clearly marked Dynarmic adapter placeholder.
+- HLE export/ordinal registry for future Win32 and WinRT API implementations.
+- AppX/AppXBundle manifest inspection without extracting or executing content.
+- Collectible managed assembly loading infrastructure.
+- Structured runtime diagnostics.
+- Architecture, compatibility, and roadmap documentation.
+- Windows CI build workflow and built-in smoke tests.
 
-Managed CIL and ARM native code use separate execution paths. ARM guest addresses are 32-bit values and must never be dereferenced as host pointers.
+## Quick start
 
-## Current status
-
-**Milestone 1: initial scaffold and PE32 ARMNT header inspection.**
-
-The PE parser validates the DOS header, PE signature, ARMNT machine type, PE32 optional header, section table, raw section ranges, and basic image bounds. It does not map or execute native code.
-
-The Unicorn backend expects a compatible `unicorn.dll` beside the executable or on the DLL search path. The Dynarmic backend is intentionally a placeholder until a stable C-ABI bridge is supplied.
-
-## Build
-
-Requires .NET 8 SDK on Windows:
+Requires the .NET 8 SDK on Windows.
 
 ```powershell
 dotnet build BeniCorn.sln -c Release
-dotnet run --project src/BeniCorn.ManagedHost -- path\to\UnityPlayer.dll
+dotnet run --project src/BeniCorn.ManagedHost -- help
+dotnet run --project src/BeniCorn.ManagedHost -- self-test
+dotnet run --project src/BeniCorn.ManagedHost -- inspect-pe path\to\UnityPlayer.dll
+dotnet run --project src/BeniCorn.ManagedHost -- inspect-package path\to\game.appx
 ```
+
+## Architecture
+
+- **BeniCorn.Core**: PE32 ARMNT metadata and checked guest memory.
+- **BeniCorn.Cpu**: CPU backend abstraction, experimental Unicorn integration, future Dynarmic C-ABI adapter.
+- **BeniCorn.Hle**: guest API registry, image mapping, and runtime diagnostics.
+- **BeniCorn.ManagedHost**: command-line tools, package inspection, and managed assembly loading.
+
+Managed CIL and ARM native code use separate execution paths. Guest addresses are 32-bit values and must never be dereferenced as host pointers.
 
 ## Important limitations
 
-- No AppX/AppXBundle extraction yet.
-- No PE image mapping, base relocations, imports, or TLS handling yet.
-- No ARM/Thumb trap integration or guest OS implementation yet.
-- No WinRT/COM, D3D11/DXGI, XAudio2, or input implementation yet.
-- No guarantee that a particular Unity game is compatible.
+This is still an early foundation, not a working Windows Phone emulator.
+
+- The PE mapper only maps at the preferred image base. It does not apply relocations, resolve imports, initialize TLS, or set final per-section permissions.
+- ARM/Thumb interworking and CPU register context are not complete.
+- The AppX inspector reads a package manifest and inventory. It does not extract files or inspect the contents of nested bundle packages.
+- The managed loader does not emulate the UWP/.NET Native framework surface.
+- No WinRT activation, COM ABI, guest process model, D3D11/DXGI, XAudio2, input, or Unity boot pipeline exists yet.
+- Unicorn requires a compatible native unicorn.dll. Dynarmic remains a placeholder until its C-ABI bridge is implemented.
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/COMPATIBILITY.md](docs/COMPATIBILITY.md), and [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
