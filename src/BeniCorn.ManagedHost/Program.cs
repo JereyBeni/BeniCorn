@@ -1,17 +1,56 @@
+using BeniCorn.Core.Memory;
 using BeniCorn.Core.PE;
+using BeniCorn.Hle;
+using BeniCorn.ManagedHost.Packaging;
 
-if (args.Length == 0)
+const string banner = "BeniCorn v0.2.0 - experimental Windows Phone ARM compatibility runner";
+
+if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
 {
-    Console.WriteLine("BeniCorn - Windows Phone 8.1 / Windows 10 Mobile compatibility runner");
+    Console.WriteLine(banner);
     Console.WriteLine();
-    Console.WriteLine("Usage: BeniCorn.ManagedHost <native-armnt-pe-file>");
-    Console.WriteLine("This milestone validates PE32 ARMNT headers only; it does not execute the image.");
+    Console.WriteLine("Commands:");
+    Console.WriteLine("  inspect-pe <file>       Validate and report an ARMNT PE32 image");
+    Console.WriteLine("  inspect-package <file>  Inspect an AppX/AppXBundle manifest and inventory");
+    Console.WriteLine("  self-test               Run built-in smoke tests");
+    Console.WriteLine("  version                 Print version information");
+    Console.WriteLine();
+    Console.WriteLine("Native ARM execution and full Windows Phone APIs are not implemented yet.");
     return;
 }
 
 try
 {
-    using var stream = File.OpenRead(args[0]);
+    switch (args[0].ToLowerInvariant())
+    {
+        case "version":
+            Console.WriteLine(banner);
+            break;
+        case "inspect-pe":
+            if (args.Length != 2) throw new ArgumentException("Usage: BeniCorn inspect-pe <file>");
+            InspectPe(args[1]);
+            break;
+        case "inspect-package":
+            if (args.Length != 2) throw new ArgumentException("Usage: BeniCorn inspect-package <file>");
+            InspectPackage(args[1]);
+            break;
+        case "self-test":
+            RunSelfTests();
+            break;
+        default:
+            throw new ArgumentException($"Unknown command: {args[0]}. Run 'BeniCorn help'.");
+    }
+}
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException
+    or ArgumentException or InvalidDataException or InvalidOperationException or NotSupportedException)
+{
+    Console.Error.WriteLine($"BeniCorn: {ex.Message}");
+    Environment.ExitCode = 1;
+}
+
+static void InspectPe(string path)
+{
+    using var stream = File.OpenRead(path);
     var image = PeImage.ParseArmNt(stream);
     Console.WriteLine($"Machine:       ARMNT (0x{image.Machine:X4})");
     Console.WriteLine($"Sections:      {image.SectionCount}");
@@ -21,9 +60,48 @@ try
     Console.WriteLine($"Subsystem:     {image.Subsystem}");
     foreach (var section in image.Sections)
         Console.WriteLine($"  {section.Name,-8} RVA=0x{section.VirtualAddress:X8} VSZ=0x{section.VirtualSize:X8} RAW=0x{section.SizeOfRawData:X8}");
+    Console.WriteLine();
+    Console.WriteLine("Note: inspection is not execution; imports, relocations and TLS are not processed.");
 }
-catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException or ArgumentException)
+
+static void InspectPackage(string path)
 {
-    Console.Error.WriteLine($"BeniCorn: {ex.Message}");
-    Environment.ExitCode = 1;
+    var info = AppxPackageInspector.Inspect(path);
+    Console.WriteLine($"Kind:          {info.PackageKind}");
+    Console.WriteLine($"Name:          {info.Name ?? "(not present)"}");
+    Console.WriteLine($"Publisher:     {info.Publisher ?? "(not present)"}");
+    Console.WriteLine($"Version:       {info.Version ?? "(not present)"}");
+    Console.WriteLine($"Architecture:  {info.Architecture ?? "(not present)"}");
+    Console.WriteLine($"DLL files:     {info.DllFiles.Count}");
+    Console.WriteLine($"UnityPlayer:   {info.UnityPlayerLibraries.Count}");
+    Console.WriteLine($"Bundle items:  {info.BundlePackages.Count}");
+    foreach (var item in info.BundlePackages) Console.WriteLine($"  package: {item}");
+    Console.WriteLine();
+    Console.WriteLine("The inspector does not extract or execute package contents.");
+}
+
+static void RunSelfTests()
+{
+    var memory = new GuestMemory();
+    memory.Map(0x1000, 0x1000, GuestMemoryPermissions.Read | GuestMemoryPermissions.Write);
+    memory.Write(0x1010, new byte[] { 0x42, 0x43, 0x44 });
+    var actual = memory.Read(0x1010, 3);
+    if (!actual.SequenceEqual(new byte[] { 0x42, 0x43, 0x44 }))
+        throw new InvalidOperationException("GuestMemory read/write smoke test failed.");
+
+    var registry = new GuestApiRegistry();
+    registry.Register("KERNEL32", "GetTickCount", _ => 123);
+    if (!registry.TryResolve("kernel32.dll", "GetTickCount", out var handler)
+        || handler(new GuestApiCall("kernel32.dll", "GetTickCount", Array.Empty<uint>(), 0, 0)) != 123)
+        throw new InvalidOperationException("HLE registry smoke test failed.");
+
+    var overlapRejected = false;
+    try { memory.Map(0x1800, 0x1000, GuestMemoryPermissions.All); }
+    catch (InvalidOperationException) { overlapRejected = true; }
+    if (!overlapRejected) throw new InvalidOperationException("GuestMemory overlap guard test failed.");
+
+    Console.WriteLine("PASS GuestMemory read/write");
+    Console.WriteLine("PASS GuestMemory overlap validation");
+    Console.WriteLine("PASS HLE export registration and resolution");
+    Console.WriteLine("3 smoke tests passed.");
 }
