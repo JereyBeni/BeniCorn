@@ -11,10 +11,10 @@ public static class GuestStringReader
         ArgumentNullException.ThrowIfNull(memory);
         ValidateLimit(maxBytes);
         var bytes = new List<byte>(Math.Min(maxBytes, 256));
+        Span<byte> one = stackalloc byte[1];
         for (var i = 0; i < maxBytes; i++)
         {
             var current = CheckedAddress(address, (uint)i);
-            Span<byte> one = stackalloc byte[1];
             memory.Read(current, one);
             if (one[0] == 0) return Encoding.UTF8.GetString(bytes.ToArray());
             bytes.Add(one[0]);
