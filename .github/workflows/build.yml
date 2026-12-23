@@ -39,26 +39,42 @@ jobs:
           name: BeniCorn-${{ matrix.rid }}
           path: artifacts/${{ matrix.rid }}
 
-  # Mobile has no app project yet: these jobs only check that the libraries compile.
-  mobile:
-    name: ${{ matrix.platform }} libraries
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: ubuntu-latest, platform: android }
-          - { os: macos-26, platform: ios }
-    runs-on: ${{ matrix.os }}
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - name: Install workload
-        run: dotnet workload install ${{ matrix.platform }}
-      - name: Build libraries
-        run: dotnet build src/BeniCorn.Hle --configuration Release -p:MobileTargetFramework=net10.0-${{ matrix.platform }} -p:ValidateXcodeVersion=false
+      - run: dotnet workload install android
+      - run: dotnet publish mobile/Android/BeniCorn.Droid.csproj -c Release -o out
+      - run: cp out/*-Signed.apk BeniCorn.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: BeniCorn-libs-${{ matrix.platform }}
-          path: src/BeniCorn.Hle/bin/Release/net10.0-${{ matrix.platform }}/*.dll
+          name: BeniCorn-android-apk
+          path: BeniCorn.apk
+          if-no-files-found: error
+
+  # Unsigned: it has to be signed (sideloading tool or developer certificate) before installing.
+  ios:
+    name: iOS IPA
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet workload install ios
+      - run: dotnet build mobile/iOS/BeniCorn.Ios.csproj -c Release -p:EnableCodeSigning=false -p:_RequireCodeSigning=false -p:ValidateXcodeVersion=false
+      - name: Package IPA
+        run: |
+          app=$(find mobile/iOS/bin/Release -type d -name BeniCorn.app | head -1)
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qr BeniCorn-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeniCorn-ios-ipa
+          path: BeniCorn-unsigned.ipa
+          if-no-files-found: error
