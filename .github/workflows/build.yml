@@ -47,18 +47,18 @@ jobs:
       matrix:
         include:
           - { os: ubuntu-latest, platform: android }
-          - { os: macos-latest, platform: ios }
+          - { os: macos-26, platform: ios }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
       - name: Install workload
         run: dotnet workload install ${{ matrix.platform }}
       - name: Build libraries
-        run: dotnet build src/BeniCorn.Hle --configuration Release -p:TargetFramework=net8.0-${{ matrix.platform }} -p:ValidateXcodeVersion=false
+        run: dotnet build src/BeniCorn.Hle --configuration Release -p:MobileTargetFramework=net10.0-${{ matrix.platform }} -p:ValidateXcodeVersion=false
       - uses: actions/upload-artifact@v4
         with:
           name: BeniCorn-libs-${{ matrix.platform }}
-          path: src/BeniCorn.Hle/bin/Release/net8.0-${{ matrix.platform }}/*.dll
+          path: src/BeniCorn.Hle/bin/Release/net10.0-${{ matrix.platform }}/*.dll
