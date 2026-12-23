@@ -9,8 +9,8 @@ The initial target is Unity 4.x/5.x ARM builds distributed as .appx and .appxbun
 - Checked sparse 32-bit guest memory abstraction.
 - ARMNT PE32 header validation and an early preferred-base image-copy mapper.
 - Unicorn CPU backend scaffold and a clearly marked Dynarmic adapter placeholder.
-- HLE export/ordinal registry for future Win32 and WinRT API implementations.
-- AppX/AppXBundle manifest inspection without extracting or executing content.
+- HLE export/ordinal registry, guest handle table, module map, and bounded UTF-8/UTF-16 guest string readers.
+- AppX/AppXBundle manifest inspection, including identity, capabilities, dependencies, application IDs, and DLL inventory.
 - Collectible managed assembly loading infrastructure.
 - Structured runtime diagnostics.
 - Architecture, compatibility, and roadmap documentation.
