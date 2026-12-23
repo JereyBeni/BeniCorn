@@ -16,7 +16,7 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Build solution
-        run: dotnet build BeniCorn.sln --configuration Release --no-restore
+        run: dotnet build BeniCorn.sln --configuration Release
         continue-on-error: false
       - name: Run smoke tests
         run: dotnet run --project src/BeniCorn.ManagedHost/BeniCorn.ManagedHost.csproj --configuration Release --no-build -- self-test
