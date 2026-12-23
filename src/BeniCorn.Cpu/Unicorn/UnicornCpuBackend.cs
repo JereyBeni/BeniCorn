@@ -60,6 +60,10 @@ public sealed class UnicornCpuBackend : IArmCpuBackend
         EnsureInitialized();
         if (size == 0 || (guestAddress & 0xFFF) != 0 || (size & 0xFFF) != 0)
             throw new ArgumentException("Guest mapping address and size must be non-zero and 4 KiB aligned.");
+        if ((ulong)guestAddress + size > 0x1_0000_0000UL)
+            throw new ArgumentOutOfRangeException(nameof(size), "Mapping exceeds the 32-bit guest address space.");
+        if ((permissions & ~ArmMemoryPermission.All) != 0 || permissions == ArmMemoryPermission.None)
+            throw new ArgumentOutOfRangeException(nameof(permissions));
         Check(_memMap!(_engine, guestAddress, size, (uint)permissions), "uc_mem_map");
     }
 
