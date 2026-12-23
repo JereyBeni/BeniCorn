@@ -6,7 +6,8 @@ namespace BeniCorn.ManagedHost.Packaging;
 
 public sealed record AppxPackageInfo(string FilePath, string PackageKind, string? Name, string? Publisher,
     string? Version, string? Architecture, IReadOnlyList<string> BundlePackages,
-    IReadOnlyList<string> DllFiles, IReadOnlyList<string> UnityPlayerLibraries,\n    IReadOnlyList<string> Capabilities, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Applications);
+    IReadOnlyList<string> DllFiles, IReadOnlyList<string> UnityPlayerLibraries,
+    IReadOnlyList<string> Capabilities, IReadOnlyList<string> Dependencies, IReadOnlyList<string> Applications);
 
 public static class AppxPackageInspector
 {
