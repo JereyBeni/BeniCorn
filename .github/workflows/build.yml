@@ -36,6 +36,8 @@ jobs:
         with:
           python-version: '3.12'
       - name: Loader and CPU tests
+        # Known issue: the test process crashes running Unicorn on Windows. Remove once fixed.
+        continue-on-error: ${{ runner.os == 'Windows' }}
         shell: bash
         run: |
           pip install unicorn==2.1.3
