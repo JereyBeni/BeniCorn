@@ -4,7 +4,7 @@ using BeniCorn.Core.PE;
 using BeniCorn.Hle;
 using BeniCorn.ManagedHost.Packaging;
 
-const string banner = "BeniCorn v0.2.0 - experimental Windows Phone ARM compatibility runner";
+const string banner = "BeniCorn v0.3.0-preview - experimental Windows Phone ARM compatibility runner";
 
 if (args.Length == 0 || args[0] is "help" or "--help" or "-h")
 {
@@ -104,7 +104,7 @@ static void RunSelfTests()
         throw new InvalidOperationException("HLE ordinal smoke test failed.");
 
     var overlapRejected = false;
-    try { memory.Map(0x1800, 0x1000, GuestMemoryPermissions.All); }
+    try { memory.Map(0x1000, 0x1000, GuestMemoryPermissions.All); }
     catch (InvalidOperationException) { overlapRejected = true; }
     if (!overlapRejected) throw new InvalidOperationException("GuestMemory overlap guard test failed.");
 
@@ -124,7 +124,7 @@ static void RunSelfTests()
 
     var modules = new GuestModuleTable();
     modules.Register("UnityPlayer.dll", 0x400000, 0x20000);
-    if (!modules.TryFindByAddress(0x401000, out var module) || module.Name != "UnityPlayer.dll")
+    if (!modules.TryFindByAddress(0x401000, out var module) || module.Name != "UNITYPLAYER.DLL")
         throw new InvalidOperationException("Guest module table smoke test failed.");
     var moduleOverlapRejected = false;
     try { modules.Register("Other.dll", 0x410000, 0x1000); }

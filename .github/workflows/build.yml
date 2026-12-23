@@ -2,14 +2,27 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
-    runs-on: windows-latest
+  desktop:
+    name: ${{ matrix.rid }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-24.04-arm, rid: linux-arm64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-latest, rid: osx-x64 }
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -17,6 +30,35 @@ jobs:
           dotnet-version: 8.0.x
       - name: Build solution
         run: dotnet build BeniCorn.sln --configuration Release
-        continue-on-error: false
       - name: Run smoke tests
-        run: dotnet run --project src/BeniCorn.ManagedHost/BeniCorn.ManagedHost.csproj --configuration Release --no-build -- self-test
+        run: dotnet run --project src/BeniCorn.ManagedHost --configuration Release --no-build -- self-test
+      - name: Publish CLI
+        run: dotnet publish src/BeniCorn.ManagedHost --configuration Release --runtime ${{ matrix.rid }} --self-contained true --output artifacts/${{ matrix.rid }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeniCorn-${{ matrix.rid }}
+          path: artifacts/${{ matrix.rid }}
+
+  # Mobile has no app project yet: these jobs only check that the libraries compile.
+  mobile:
+    name: ${{ matrix.platform }} libraries
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, platform: android }
+          - { os: macos-latest, platform: ios }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Install workload
+        run: dotnet workload install ${{ matrix.platform }}
+      - name: Build libraries
+        run: dotnet build src/BeniCorn.Hle --configuration Release -p:TargetFramework=net8.0-${{ matrix.platform }} -p:ValidateXcodeVersion=false
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BeniCorn-libs-${{ matrix.platform }}
+          path: src/BeniCorn.Hle/bin/Release/net8.0-${{ matrix.platform }}/*.dll
