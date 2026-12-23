@@ -98,7 +98,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        unicorn: ['2.0.0', '2.0.1.post1', '2.1.4']
+        unicorn: ['2.1.3', '2.1.4']
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -115,7 +115,7 @@ jobs:
         run: |
           $env:BENICORN_UNICORN = python -c "import os,sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'],'unicorn','lib','unicorn.dll'))"
           $env:BENICORN_REQUIRE_NATIVE = '1'
-          dotnet tests/BeniCorn.Tests/bin/Release/net8.0/BeniCorn.Tests.dll
+          & tests/BeniCorn.Tests/bin/Release/net8.0/BeniCorn.Tests.exe
           $code = $LASTEXITCODE
           Write-Host ('EXIT 0x{0:X8}' -f $code)
           exit $code
