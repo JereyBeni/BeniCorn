@@ -15,7 +15,9 @@ BeniCorn is a user-mode compatibility project, not a full virtual machine. The h
 2. Guest address arithmetic is checked using a 64-bit intermediate.
 3. Guest memory permissions are enforced by the memory abstraction and CPU backend.
 4. Guest handles are opaque IDs, never host handles or pointers.
-5. All package paths are treated as untrusted input. Package inspection must not extract files automatically.
+5. Guest handles are allocated from a host-side table and are never raw pointers.
+6. Guest strings are read with explicit length bounds and checked address arithmetic.
+7. All package paths are treated as untrusted input. Package inspection must not extract files automatically.
 
 ## Native image loading order
 
