@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using BeniCorn.Core.Memory;
 using BeniCorn.Core.PE;
 using BeniCorn.Hle;
@@ -97,11 +98,24 @@ static void RunSelfTests()
     if (!registry.TryResolve("kernel32.dll", "GetTickCount", out var handler)
         || handler(new GuestApiCall("kernel32.dll", "GetTickCount", Array.Empty<uint>(), 0, 0)) != 123)
         throw new InvalidOperationException("HLE registry smoke test failed.");
+    registry.RegisterOrdinal("KERNELBASE", 7, _ => 7);
+    if (!registry.TryResolveOrdinal("kernelbase.dll", 7, out var ordinalHandler)
+        || ordinalHandler(new GuestApiCall("kernelbase.dll", "#7", Array.Empty<uint>(), 0, 0)) != 7)
+        throw new InvalidOperationException("HLE ordinal smoke test failed.");
 
     var overlapRejected = false;
     try { memory.Map(0x1800, 0x1000, GuestMemoryPermissions.All); }
     catch (InvalidOperationException) { overlapRejected = true; }
     if (!overlapRejected) throw new InvalidOperationException("GuestMemory overlap guard test failed.");
+
+    memory.Map(0x3000, 0x1000, GuestMemoryPermissions.Read);
+    var writeDenied = false;
+    try { memory.Write(0x3000, new byte[] { 1 }); }
+    catch (AccessViolationException) { writeDenied = true; }
+    if (!writeDenied) throw new InvalidOperationException("GuestMemory permission guard test failed.");
+
+    memory.Map(0xFFFFF000, 0x1000, GuestMemoryPermissions.Read);
+    if (!memory.IsMapped(0xFFFFFFFF)) throw new InvalidOperationException("GuestMemory upper-bound test failed.");
 
     var handles = new GuestHandleTable<object>();
     var handle = handles.Create(new object());
@@ -112,6 +126,10 @@ static void RunSelfTests()
     modules.Register("UnityPlayer.dll", 0x400000, 0x20000);
     if (!modules.TryFindByAddress(0x401000, out var module) || module.Name != "UnityPlayer.dll")
         throw new InvalidOperationException("Guest module table smoke test failed.");
+    var moduleOverlapRejected = false;
+    try { modules.Register("Other.dll", 0x410000, 0x1000); }
+    catch (InvalidOperationException) { moduleOverlapRejected = true; }
+    if (!moduleOverlapRejected) throw new InvalidOperationException("Guest module overlap guard test failed.");
 
     memory.Write(0x1020, new byte[] { 0x42, 0x65, 0x6E, 0x69, 0x00 });
     if (GuestStringReader.ReadUtf8Z(memory, 0x1020) != "Beni")
@@ -121,10 +139,36 @@ static void RunSelfTests()
     if (GuestStringReader.ReadUtf16Z(memory, 0x1040) != "Beni")
         throw new InvalidOperationException("Guest UTF-16 string smoke test failed.");
 
-    Console.WriteLine("PASS GuestMemory read/write and overlap validation");
-    Console.WriteLine("PASS HLE export registration and resolution");
+    memory.Write(0x1080, new byte[] { 1, 2, 3, 4 });
+    var unterminatedRejected = false;
+    try { _ = GuestStringReader.ReadUtf8Z(memory, 0x1080, 4); }
+    catch (InvalidDataException) { unterminatedRejected = true; }
+    if (!unterminatedRejected) throw new InvalidOperationException("Guest string length guard test failed.");
+
+    var packagePath = Path.Combine(Path.GetTempPath(), $"benicorn-selftest-{Guid.NewGuid():N}.appx");
+    try
+    {
+        using (var archive = ZipFile.Open(packagePath, ZipArchiveMode.Create))
+        {
+            var entry = archive.CreateEntry("AppxManifest.xml");
+            using var writer = new StreamWriter(entry.Open());
+            writer.Write("<Package xmlns='http://schemas.microsoft.com/appx/manifest/foundation/windows10'><Identity Name='BeniCorn.Test' Publisher='CN=Test' Version='1.2.3.4' ProcessorArchitecture='ARM'/><Capabilities><Capability Name='internetClient'/></Capabilities><Dependencies><PackageDependency Name='Test.Framework'/></Dependencies><Applications><Application Id='TestApp'/></Applications></Package>");
+        }
+        var package = AppxPackageInspector.Inspect(packagePath);
+        if (package.Name != "BeniCorn.Test" || !package.Capabilities.Contains("internetClient")
+            || !package.Dependencies.Contains("Test.Framework") || !package.Applications.Contains("TestApp"))
+            throw new InvalidOperationException("AppX manifest inspection smoke test failed.");
+    }
+    finally
+    {
+        if (File.Exists(packagePath)) File.Delete(packagePath);
+    }
+
+    Console.WriteLine("PASS GuestMemory read/write, permissions and boundary checks");
+    Console.WriteLine("PASS HLE export and ordinal registration");
+    Console.WriteLine("PASS AppX manifest identity, capability and dependency inspection");
     Console.WriteLine("PASS guest handle lifecycle");
     Console.WriteLine("PASS guest module address lookup");
     Console.WriteLine("PASS bounded UTF-8 and UTF-16 guest strings");
-    Console.WriteLine("5 smoke-test groups passed.");
+    Console.WriteLine("6 smoke-test groups passed.");
 }
