@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>BeniCorn.ManagedHost</AssemblyName>
+    <RootNamespace>BeniCorn.ManagedHost</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../BeniCorn.Core/BeniCorn.Core.csproj" />
+    <ProjectReference Include="../BeniCorn.Cpu/BeniCorn.Cpu.csproj" />
+    <ProjectReference Include="../BeniCorn.Hle/BeniCorn.Hle.csproj" />
+  </ItemGroup>
+</Project>
