@@ -35,7 +35,7 @@ public sealed class GuestApiRegistry
 
     private static string NormalizeModule(string module)
     {
-        var name = Path.GetFileName(module.Trim());
+        var name = Path.GetFileName(module.Trim()) ?? throw new ArgumentException("Module name is invalid.", nameof(module));
         name = name.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? name : name + ".dll";
         return name.ToUpperInvariant();
     }
