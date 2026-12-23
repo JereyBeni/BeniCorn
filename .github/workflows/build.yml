@@ -113,7 +113,7 @@ jobs:
       - name: Run tests
         shell: pwsh
         run: |
-          $env:BENICORN_UNICORN = python -c "import unicorn,os; print(os.path.join(os.path.dirname(unicorn.__file__),'lib','unicorn.dll'))"
+          $env:BENICORN_UNICORN = python -c "import os,sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'],'unicorn','lib','unicorn.dll'))"
           $env:BENICORN_REQUIRE_NATIVE = '1'
           dotnet tests/BeniCorn.Tests/bin/Release/net8.0/BeniCorn.Tests.dll
           $code = $LASTEXITCODE
