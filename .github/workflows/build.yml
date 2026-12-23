@@ -32,6 +32,17 @@ jobs:
         run: dotnet build BeniCorn.sln --configuration Release
       - name: Run smoke tests
         run: dotnet run --project src/BeniCorn.ManagedHost --configuration Release --no-build -- self-test
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Loader and CPU tests
+        shell: bash
+        run: |
+          pip install unicorn==2.1.3
+          lib=$(python -c "import unicorn,glob,os; d=os.path.join(os.path.dirname(unicorn.__file__),'lib'); print([f for f in glob.glob(d+'/*') if f.endswith(('unicorn.dll','.so.2','.2.dylib'))][0])")
+          BENICORN_UNICORN="$lib" BENICORN_REQUIRE_NATIVE=1 dotnet run --project tests/BeniCorn.Tests -c Release --no-build
+      - name: Publish GUI
+        run: dotnet publish src/BeniCorn.Gui --configuration Release --runtime ${{ matrix.rid }} --self-contained true --output artifacts/${{ matrix.rid }}
       - name: Publish CLI
         run: dotnet publish src/BeniCorn.ManagedHost --configuration Release --runtime ${{ matrix.rid }} --self-contained true --output artifacts/${{ matrix.rid }}
       - uses: actions/upload-artifact@v4
