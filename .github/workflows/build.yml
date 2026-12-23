@@ -16,4 +16,4 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Build solution
-        run: dotnet build BeniCorn.sln --configuration Release --no-restore
+        run: dotnet build BeniCorn.sln --configuration Release
