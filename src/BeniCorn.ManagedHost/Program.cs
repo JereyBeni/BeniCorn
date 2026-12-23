@@ -102,6 +102,28 @@ static void RunSelfTests()
 
     Console.WriteLine("PASS GuestMemory read/write");
     Console.WriteLine("PASS GuestMemory overlap validation");
+    var handles = new GuestHandleTable<object>();
+    var handle = handles.Create(new object());
+    if (!handles.TryGet(handle, out _) || !handles.Close(handle) || handles.TryGet(handle, out _))
+        throw new InvalidOperationException("Guest handle table smoke test failed.");
+
+    var modules = new GuestModuleTable();
+    modules.Register("UnityPlayer.dll", 0x400000, 0x20000);
+    if (!modules.TryFindByAddress(0x401000, out var module) || module.Name != "UnityPlayer.dll")
+        throw new InvalidOperationException("Guest module table smoke test failed.");
+
+    memory.Write(0x1020, new byte[] { 0x42, 0x65, 0x6E, 0x69, 0x00 });
+    if (GuestStringReader.ReadUtf8Z(memory, 0x1020) != "Beni")
+        throw new InvalidOperationException("Guest UTF-8 string smoke test failed.");
+
+    memory.Write(0x1040, new byte[] { 0x42, 0x00, 0x65, 0x00, 0x6E, 0x00, 0x69, 0x00, 0x00, 0x00 });
+    if (GuestStringReader.ReadUtf16Z(memory, 0x1040) != "Beni")
+        throw new InvalidOperationException("Guest UTF-16 string smoke test failed.");
+
+    Console.WriteLine("PASS GuestMemory read/write and overlap validation");
     Console.WriteLine("PASS HLE export registration and resolution");
-    Console.WriteLine("3 smoke tests passed.");
+    Console.WriteLine("PASS guest handle lifecycle");
+    Console.WriteLine("PASS guest module address lookup");
+    Console.WriteLine("PASS bounded UTF-8 and UTF-16 guest strings");
+    Console.WriteLine("5 smoke-test groups passed.");
 }
