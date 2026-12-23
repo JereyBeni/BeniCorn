@@ -18,7 +18,7 @@ public sealed class GuestModuleTable
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         if (size == 0 || (ulong)baseAddress + size > 0x1_0000_0000UL)
             throw new ArgumentOutOfRangeException(nameof(size), "Invalid guest module address range.");
-        var normalized = Path.GetFileName(name.Trim());
+        var normalized = NormalizeName(name);
         if (_byName.ContainsKey(normalized)) throw new InvalidOperationException($"Module already registered: {normalized}.");
         var candidate = new GuestModule(normalized, baseAddress, size);
         foreach (var module in _byAddress.Values)
@@ -29,7 +29,10 @@ public sealed class GuestModuleTable
     }
 
     public bool TryGet(string name, out GuestModule module) =>
-        _byName.TryGetValue(Path.GetFileName(name.Trim()), out module!);
+        _byName.TryGetValue(NormalizeName(name), out module!);
+
+    private static string NormalizeName(string name) =>
+        Path.GetFileName(name.Trim()) ?? throw new ArgumentException("Module name is invalid.", nameof(name));
 
     public bool TryFindByAddress(uint address, out GuestModule module)
     {
